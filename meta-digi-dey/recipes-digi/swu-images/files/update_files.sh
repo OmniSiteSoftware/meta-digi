@@ -63,6 +63,12 @@ write_ota_status() {
 		started_at="${ts}"
 		update_id="${started_at}-${component}"
 		package_name="${WINGS_OTA_PACKAGE_NAME:-}"
+		# Streaming DRM skips the wrapper. Use the build artifact's name
+		# without assuming DRM retained that name on upload.
+		if [ -z "${package_name}" ] && [ -n "${OTA_IMAGE_EXPECTED_VERSION}" ]; then
+			package_name="${OTA_IMAGE_EXPECTED_VERSION}.swu"
+		fi
+		boot_id="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
 		expected_version="${WINGS_OTA_EXPECTED_VERSION:-${OTA_IMAGE_EXPECTED_VERSION}}"
 		current_version=""
 	else
@@ -72,6 +78,7 @@ write_ota_status() {
 		package_name="$(read_ota_status_field package_name || true)"
 		expected_version="$(read_ota_status_field expected_version || true)"
 		current_version="$(read_ota_status_field current_version || true)"
+		boot_id="$(read_ota_status_field boot_id || true)"
 	fi
 	existing_status="$(read_ota_status_field status || true)"
 	existing_phase="$(read_ota_status_field phase || true)"
@@ -85,9 +92,7 @@ write_ota_status() {
 		echo "Preserving existing terminal OTA status for ${update_id}"
 		return 0
 	fi
-    # The hook cannot query the newly running application before reboot.
-    # WingsApp fills and verifies its compiled version after startup; the BSP
-    # version must never be reported as an application version.
+	# The running application supplies its compiled version in the report.
 	rc_json="${rc}"
 	error_stage_json="null"
 	completed_at_json="null"
@@ -148,6 +153,7 @@ write_ota_status() {
 		printf '  "recovery_action": "%s",\n' "${recovery_action}"
 		printf '  "reboot_required": %s,\n' "${reboot_required_json}"
 		printf '  "started_at": "%s",\n' "${started_at}"
+		printf '  "boot_id": "%s",\n' "$(json_escape "${boot_id}")"
 		printf '  "completed_at": %s,\n' "${completed_at_json}"
 		printf '  "reboot_stage": %s,\n' "${reboot_stage}"
 		printf '  "timestamp": "%s"\n' "${ts}"
